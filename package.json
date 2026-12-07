@@ -1,13 +1,16 @@
 {
-  "name": "lasindu-mini",
+  "name": "whatsapp-bot",
   "version": "1.0.0",
+  "description": "WhatsApp Bot using Baileys",
   "main": "app.js",
   "scripts": {
     "start": "node app.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^7.0.0",
-    "axios": "^1.21.1",
-    "dotenv": "^18.0.10"
+    "@whiskeysockets/baileys": "github:WhiskeySockets/Baileys",
+    "pino": "^8.19.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
