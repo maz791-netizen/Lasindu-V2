@@ -27,7 +27,7 @@ async function startBot() {
     // 5. طلب رمز الاقتران إذا لم تكن الجلسة مسجلة
     if (!sock.authState.creds.registered) {
         // ⚠️⚠️ قم بتغيير هذا الرقم إلى رقم هاتفك مع رمز الدولة (بدون + وبدون أصفار) ⚠️⚠️
-        const phoneNumber = '967xxxxxxxxx'; 
+        const phoneNumber = '967784693919'; 
         
         await delay(3000); 
         
