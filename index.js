@@ -1,6 +1,6 @@
 /*
 ╔══════════════════════════════════════╗
-║        LASINDU MINI BOT V10.4        ║
+║        LASINDU MINI BOT V11.0        ║
 ║        Programmer: Mazen Al-Zubair  ║
 ║        المبرمج: مازن الزبير         ║
 ║        جميع الحقوق محفوظة           ║
@@ -43,6 +43,24 @@ const isOwner = (jid) => {
 };
 
 // ==========================================
+// 🌟 تحميل وحفظ بيانات الغياب
+// ==========================================
+function loadAbsenceData() {
+    try {
+        if (fs.existsSync(ABSENCE_FILE)) {
+            const data = JSON.parse(fs.readFileSync(ABSENCE_FILE, 'utf8'));
+            absenceMode = Boolean(data.absenceMode);
+        }
+    } catch (error) { console.log('Absence data error:', error.message); }
+}
+function saveAbsenceData() {
+    try {
+        fs.writeFileSync(ABSENCE_FILE, JSON.stringify({ absenceMode }, null, 2));
+    } catch (error) { console.log('Save absence error:', error.message); }
+}
+loadAbsenceData();
+
+// ==========================================
 // 🌟 قاعدة بيانات النكات والألغاز
 // ==========================================
 const jokesList = [
@@ -60,7 +78,7 @@ const riddlesList = [
 ];
 
 // ==========================================
-// 🌟 الردود التلقائية
+// 🌟 الردود التلقائية (شخصية البوت الراقية)
 // ==========================================
 const replyGroups = [
     { words: ['طفشان', 'ملل'], replies: ['الطفش يحتاج له إجازة من الطفش نفسه 😂', 'خلّنا نطرد الملل بنكتة 🤣'] },
@@ -69,7 +87,8 @@ const replyGroups = [
     { words: ['أحبك', 'يا روحي', 'يا قلبي', 'حياتي', 'حبيبي', 'حبيبتي', 'عمري'], replies: ['يا سلام على الكلام الجميل 🤍', 'الله يديم المحبة ❤️', 'تدلل يا غالي 🌹'] },
     { words: ['السلام عليكم', 'سلام عليكم'], replies: ['وعليكم السلام ورحمة الله وبركاته 🌹', 'وعليكم السلام، حيّاك الله 🤍'] },
     { words: ['شكرا', 'مشكور', 'العفو'], replies: ['العفو، يسعدنا خدمتك 🤍', 'لا شكر على واجب 🌷'] },
-    { words: ['مازن', 'يا مازن'], replies: ['تفضل يا عزيزي أمر تدلل 🤍✨', 'يا هلا بمازن، صاحب البوت الأسطوري 👑'] },
+    // 🌟 الرد الفخم على اسم مازن
+    { words: ['مازن', 'يا مازن'], replies: ['يا هلا ومرحبا بمازن، صاحب البوت الأسطوري! أمرك تدلل 👑', 'تفضل يا مازن، أخوك المبرمج تحت خدمتك في أي وقت 🤍✨'] },
     { words: ['من المبرمج', 'من صنعك', 'من انت', 'من أنت'], replies: ['أنا LASINDU MINI، المبرمج مازن الزبير هو من صنعني 👑'] }
 ];
 
@@ -159,8 +178,8 @@ async function handleCommand(text, jid) {
         if (!isOwner(jid)) return sock.sendMessage(jid, { text: 'هذا الأمر للمالك فقط.' });
         absenceMode = (command === '.غياب');
         absenceReplied.clear();
-        fs.writeFileSync(ABSENCE_FILE, JSON.stringify({ absenceMode, repliedContacts: [] }));
-        await sock.sendMessage(jid, { text: absenceMode ? 'تم تفعيل الغياب. 🌙' : 'تم إيقاف الغياب. ✅' });
+        saveAbsenceData();
+        await sock.sendMessage(jid, { text: absenceMode ? '✅ تم تفعيل وضع الغياب (سأرد على الناس بأسلوب راقٍ يليق بك).' : '✅ تم إيقاف وضع الغياب.' });
         return true;
     }
 
@@ -226,10 +245,13 @@ async function startBot() {
 
                 if (await handleCommand(text, jid)) continue;
 
+                // 🌟 الرد الراقي في وضع الغياب
                 if (absenceMode && !isOwner(jid)) {
                     if (!absenceReplied.has(jid)) {
                         absenceReplied.add(jid);
-                        await sock.sendMessage(jid, { text: 'أهلاً بك! 🌹\nمازن غير متصل حالياً.\nيمكنك ترك رسالتك.' });
+                        await sock.sendMessage(jid, { 
+                            text: `╭━━〔 🌹 〕━━╮\nأهلاً بك،\nمازن مشغول حالياً أو غير متصل 📴\nلكن رسالتك وصلت وسيراها فور عودته.\nنشكر لك تواصلك وتفهمك 🤍\n╰━━〔 👑 〕━━╯` 
+                        });
                     }
                     continue;
                 }
