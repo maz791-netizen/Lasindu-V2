@@ -1,0 +1,334 @@
+// ==========================================
+// LASINDU MINI
+// Programmer: Mazen Al-Zubair
+// ==========================================
+
+require('dotenv').config();
+
+const express = require('express');
+
+const {
+    default: makeWASocket,
+    useMultiFileAuthState,
+    DisconnectReason,
+    Browsers
+} = require('@whiskeysockets/baileys');
+
+const {
+    mainMenu,
+    autoReply,
+    commandReply
+} = require('./commands');
+
+// ==========================================
+// HTTP SERVER
+// ==========================================
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.get('/', (req, res) => {
+    res.send('LASINDU MINI is running 🤖');
+});
+
+app.get('/health', (req, res) => {
+    res.json({
+        status: 'online',
+        bot: 'LASINDU MINI'
+    });
+});
+
+app.listen(PORT, () => {
+    console.log(`LASINDU MINI running on port ${PORT}`);
+});
+
+// ==========================================
+// BOT SETTINGS
+// ==========================================
+
+let reconnectTimer = null;
+let isStarting = false;
+
+// ==========================================
+// START BOT
+// ==========================================
+
+async function startBot() {
+
+    if (isStarting) return;
+
+    isStarting = true;
+
+    try {
+
+        const phoneNumber = (process.env.WA_PHONE_NUMBER || '')
+            .replace(/\D/g, '');
+
+        const sessionDir = process.env.SESSION_DIR || './session';
+
+        const { state, saveCreds } =
+            await useMultiFileAuthState(sessionDir);
+
+        const sock = makeWASocket({
+            auth: state,
+            browser: Browsers.ubuntu('Chrome'),
+            printQRInTerminal: false,
+            markOnlineOnConnect: false
+        });
+
+        isStarting = false;
+
+        let pairingRequested = false;
+
+        // حفظ بيانات الجلسة
+        sock.ev.on('creds.update', saveCreds);
+
+        // ==================================
+        // CONNECTION
+        // ==================================
+
+        sock.ev.on('connection.update', async (update) => {
+
+            const { connection, lastDisconnect } = update;
+
+            if (connection === 'connecting') {
+                console.log('⏳ جاري الاتصال بواتساب...');
+            }
+
+            if (connection === 'open') {
+                console.log('✅ تم اتصال LASINDU MINI بواتساب!');
+            }
+
+            // طلب رمز الربط عند الحاجة فقط
+            if (
+                !state.creds.registered &&
+                !pairingRequested &&
+                connection === 'connecting'
+            ) {
+
+                pairingRequested = true;
+
+                if (!phoneNumber) {
+                    console.log('❌ أضف رقم واتساب في ملف .env');
+                    return;
+                }
+
+                try {
+
+                    await new Promise(resolve =>
+                        setTimeout(resolve, 3000)
+                    );
+
+                    const code =
+                        await sock.requestPairingCode(phoneNumber);
+
+                    console.log('\n================================');
+                    console.log('🔐 رمز ربط LASINDU MINI:');
+                    console.log(code);
+                    console.log('================================\n');
+
+                    console.log(
+                        'أدخل الرمز من واتساب > الأجهزة المرتبطة.'
+                    );
+
+                } catch (error) {
+
+                    pairingRequested = false;
+
+                    console.error(
+                        'تعذر إنشاء رمز الربط:',
+                        error.message
+                    );
+                }
+            }
+
+            // ==================================
+            // RECONNECT
+            // ==================================
+
+            if (connection === 'close') {
+
+                isStarting = false;
+
+                const statusCode =
+                    lastDisconnect?.error?.output?.statusCode;
+
+                if (statusCode === DisconnectReason.loggedOut) {
+
+                    console.log(
+                        '❌ تم تسجيل الخروج. أعد ربط الجهاز من واتساب.'
+                    );
+
+                    return;
+                }
+
+                console.log(
+                    '⚠️ انقطع الاتصال، ستتم إعادة المحاولة...'
+                );
+
+                if (!reconnectTimer) {
+
+                    reconnectTimer = setTimeout(() => {
+
+                        reconnectTimer = null;
+
+                        startBot().catch(error => {
+                            console.error(
+                                'خطأ إعادة التشغيل:',
+                                error.message
+                            );
+                        });
+
+                    }, 3000);
+                }
+            }
+        });
+
+        // ==================================
+        // MESSAGE SETTINGS
+        // ==================================
+
+        const botSentMessageIds = new Set();
+
+        // ==================================
+        // RECEIVE MESSAGES
+        // ==================================
+
+        sock.ev.on(
+            'messages.upsert',
+            async ({ messages, type }) => {
+
+                if (type !== 'notify') return;
+
+                for (const message of messages) {
+
+                    if (!message.message) continue;
+
+                    const jid = message.key.remoteJid;
+
+                    if (
+                        !jid ||
+                        jid === 'status@broadcast'
+                    ) {
+                        continue;
+                    }
+
+                    // تجاهل الرسائل التي أرسلها البوت نفسه
+                    // مع السماح بمعالجة الرسائل الذاتية الأخرى
+
+                    if (
+                        message.key.fromMe &&
+                        botSentMessageIds.has(message.key.id)
+                    ) {
+                        continue;
+                    }
+
+                    const content = message.message;
+
+                    const text =
+                        content.conversation ||
+                        content.extendedTextMessage?.text ||
+                        content.imageMessage?.caption ||
+                        content.videoMessage?.caption ||
+                        '';
+
+                    if (!text.trim()) continue;
+
+                    console.log('📩 رسالة جديدة:', text);
+
+                    // ==================================
+                    // COMMANDS
+                    // ==================================
+
+                    let reply = null;
+
+                    try {
+
+                        reply = commandReply(text);
+
+                        if (!reply) {
+                            reply = autoReply(text);
+                        }
+
+                    } catch (error) {
+
+                        console.error(
+                            'خطأ في تنفيذ الأمر:',
+                            error.message
+                        );
+
+                        continue;
+                    }
+
+                    // ==================================
+                    // SEND REPLY
+                    // ==================================
+
+                    if (reply) {
+
+                        try {
+
+                            const sent = await sock.sendMessage(
+                                jid,
+                                { text: String(reply) }
+                            );
+
+                            if (sent?.key?.id) {
+
+                                botSentMessageIds.add(
+                                    sent.key.id
+                                );
+                            }
+
+                            // الاحتفاظ بآخر 1000 معرّف فقط
+                            if (botSentMessageIds.size > 1000) {
+
+                                const oldest =
+                                    botSentMessageIds.values().next().value;
+
+                                botSentMessageIds.delete(oldest);
+                            }
+
+                            console.log('✅ تم إرسال الرد.');
+
+                        } catch (error) {
+
+                            console.error(
+                                'خطأ في إرسال الرد:',
+                                error.message
+                            );
+                        }
+                    }
+                }
+            }
+        );
+
+    } catch (error) {
+
+        isStarting = false;
+
+        console.error(
+            '❌ خطأ في تشغيل البوت:',
+            error.message
+        );
+
+        if (!reconnectTimer) {
+
+            reconnectTimer = setTimeout(() => {
+
+                reconnectTimer = null;
+
+                startBot();
+
+            }, 5000);
+        }
+    }
+}
+
+// ==========================================
+// RUN BOT
+// ==========================================
+
+startBot().catch(error => {
+    console.error('خطأ في تشغيل البوت:', error);
+});
